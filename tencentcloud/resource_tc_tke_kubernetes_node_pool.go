@@ -1820,8 +1820,9 @@ func resourceKubernetesNodePoolUpdate(d *schema.ResourceData, meta interface{}) 
 		if err != nil {
 			return err
 		}
+		nodePoolName, _ := d.Get("name").(string)
 		err = resource.Retry(writeRetryTimeout, func() *resource.RetryError {
-			errRet := service.ModifyClusterNodePoolDataDisks(ctx, clusterId, nodePoolId, string(launchConfigurePara))
+			errRet := service.ModifyClusterNodePoolDataDisks(ctx, clusterId, nodePoolId, nodePoolName, string(launchConfigurePara))
 			if errRet != nil {
 				return retryNodePoolWriteError(errRet)
 			}

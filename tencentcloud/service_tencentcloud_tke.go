@@ -1559,11 +1559,14 @@ func (me *TkeService) ModifyClusterNodePool(ctx context.Context, clusterId, node
 	return
 }
 
-func (me *TkeService) ModifyClusterNodePoolDataDisks(ctx context.Context, clusterId, nodePoolId, launchConfigurePara string) (errRet error) {
+func (me *TkeService) ModifyClusterNodePoolDataDisks(ctx context.Context, clusterId, nodePoolId, name, launchConfigurePara string) (errRet error) {
 	logId := getLogId(ctx)
 	request := tke.NewModifyClusterNodePoolRequest()
 	request.ClusterId = &clusterId
 	request.NodePoolId = &nodePoolId
+	if name != "" {
+		request.Name = &name
+	}
 	request.LaunchConfigurePara = &launchConfigurePara
 
 	ratelimit.Check(request.GetAction())
