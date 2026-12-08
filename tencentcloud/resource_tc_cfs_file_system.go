@@ -32,11 +32,12 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	cfs "terraform-provider-tencentcloudenterprise/sdk/cfs/v20190719"
 	"terraform-provider-tencentcloudenterprise/tencentcloud/internal/helper"
 	"terraform-provider-tencentcloudenterprise/tencentcloud/ratelimit"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func init() {
@@ -57,6 +58,7 @@ func init() {
 			"fs_id":             "文件系统ID",
 			"tags":              "标签",
 			"tag_id":            "标签ID",
+			"size_limit":        "容量限制，单位GB，0表示不限制",
 		},
 	})
 }
@@ -134,6 +136,13 @@ func resourceTencentCloudCfsFileSystem() *schema.Resource {
 				Type:        schema.TypeInt,
 				Required:    true,
 				Description: "ID of a cfs resource.",
+			},
+			"size_limit": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.IntBetween(0, 1073741824),
+				Description:  "File system capacity limit in GB, from 0 to 1073741824. Zero means unlimited. Changes are applied in place. When omitted, the cloud limit is retained; set 0 explicitly to remove the limit.",
 			},
 			// computed
 			"create_time": {
@@ -242,6 +251,12 @@ func resourceTencentCloudCfsFileSystemCreate(d *schema.ResourceData, meta interf
 		}
 	}
 
+	// GetOk would omit an explicitly configured zero (unlimited).
+	if value, ok := d.GetOkExists("size_limit"); ok {
+		if err := cfsService.SetFileSystemSizeLimit(ctx, fsId, uint64(value.(int))); err != nil {
+			return err
+		}
+	}
 	return resourceTencentCloudCfsFileSystemRead(d, meta)
 }
 
@@ -282,6 +297,11 @@ func resourceTencentCloudCfsFileSystemRead(d *schema.ResourceData, meta interfac
 	_ = d.Set("snap_id", fileSystem.SnapId)
 	_ = d.Set("create_time", fileSystem.CreationTime)
 	_ = d.Set("storage_type", fileSystem.StorageType)
+	if fileSystem.SizeLimit != nil {
+		if err := d.Set("size_limit", *fileSystem.SizeLimit); err != nil {
+			return err
+		}
+	}
 
 	var mountTarget *cfs.MountInfo
 	err = resource.Retry(readRetryTimeout, func() *resource.RetryError {
@@ -370,9 +390,17 @@ func resourceTencentCloudCfsFileSystemUpdate(d *schema.ResourceData, meta interf
 
 	}
 
-	d.Partial(false)
+	if d.HasChange("size_limit") {
+		if err := cfsService.SetFileSystemSizeLimit(ctx, fsId, uint64(d.Get("size_limit").(int))); err != nil {
+			return err
+		}
+	}
 
-	return resourceTencentCloudCfsFileSystemRead(d, meta)
+	if err := resourceTencentCloudCfsFileSystemRead(d, meta); err != nil {
+		return err
+	}
+	d.Partial(false)
+	return nil
 }
 
 func resourceTencentCloudCfsFileSystemDelete(d *schema.ResourceData, meta interface{}) error {

@@ -104,6 +104,44 @@ func (me *CfsService) ModifyFileSystemAccessGroup(ctx context.Context, fsId, acc
 	return nil
 }
 
+// SetFileSystemSizeLimit applies a capacity limit and waits for its readback.
+func (me *CfsService) SetFileSystemSizeLimit(ctx context.Context, fsId string, limit uint64) error {
+	request := cfs.NewUpdateCfsFileSystemSizeLimitRequest()
+	request.FileSystemId = &fsId
+	request.FsLimit = &limit
+	err := resource.Retry(writeRetryTimeout, func() *resource.RetryError {
+		ratelimit.Check(request.GetAction())
+		response, err := me.client.UseCfsClient().UpdateCfsFileSystemSizeLimit(request)
+		if err != nil {
+			return retryError(err)
+		}
+		if response == nil || response.Response == nil {
+			return resource.NonRetryableError(fmt.Errorf("CFS %s: empty capacity limit update response", fsId))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("set CFS %s capacity limit to %d GB: %w", fsId, limit, err)
+	}
+	err = resource.Retry(readRetryTimeout, func() *resource.RetryError {
+		systems, err := me.DescribeFileSystem(ctx, fsId, "", "")
+		if err != nil {
+			return retryError(err, InternalError)
+		}
+		if len(systems) == 0 || systems[0] == nil || systems[0].SizeLimit == nil {
+			return resource.RetryableError(fmt.Errorf("CFS %s capacity limit is not available; waiting for %d GB", fsId, limit))
+		}
+		if *systems[0].SizeLimit != limit {
+			return resource.RetryableError(fmt.Errorf("CFS %s capacity limit is %d GB; waiting for %d GB", fsId, *systems[0].SizeLimit, limit))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("wait for CFS %s capacity limit %d GB: %w", fsId, limit, err)
+	}
+	return nil
+}
+
 func (me *CfsService) DeleteFileSystem(ctx context.Context, fsId string) error {
 	logId := getLogId(ctx)
 	request := cfs.NewDeleteCfsFileSystemRequest()
