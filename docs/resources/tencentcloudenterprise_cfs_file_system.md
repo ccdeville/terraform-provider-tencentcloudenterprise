@@ -22,6 +22,7 @@ resource "tencentcloudenterprise_cfs_file_system" "foo" {
   vpc_id            = "vpc-ah9fbkap"
   subnet_id         = "subnet-9mu2t9iw"
   tag_id            = 1
+  size_limit        = 50
 }
 ```
 
@@ -37,6 +38,7 @@ The following arguments are supported:
 * `access_group_id` - (Optional, String) ID of a access group.
 * `mount_ip` - (Optional, String, ForceNew) IP of mount point.
 * `protocol` - (Optional, String, ForceNew) File service protocol. Valid values are `NFS` and `CIFS`. and the default is `NFS`.
+* `size_limit` - (Optional, Computed, Int) Capacity limit in GB, from 0 to 1073741824. `0` means unlimited. Set after creation and updated in place, without replacing the file system. When omitted, the current cloud limit is retained; set `0` explicitly to remove the limit.
 * `snap_id` - (Optional, String) Snapshot ID.
 * `storage_type` - (Optional, String, ForceNew) File service StorageType. Valid values are `SD` and `HP`. and the default is `SD`.
 * `tags` - (Optional, Map) Instance tags.
